@@ -2,7 +2,7 @@
 name: pr-review-loop
 description: Drive open pull requests to a machine-checked clean state — CodeRabbit findings, CI failures, merge conflicts and human review comments — with per-PR subagent loops, a shared findings registry, and a stacked-PR split playbook. Use when asked to resolve review comments on one or more PRs, to keep a PR green until review is done, or to split a monolithic PR into reviewable pieces.
 metadata:
-  version: "16"
+  version: "17"
 ---
 
 # PR review loop
@@ -10,6 +10,24 @@ metadata:
 The loop exists because "address the review comments" is not a task with an end; it is a state to
 reach and hold. This skill defines that state precisely, the polling cadence, and the coordination
 rules that stop several agents from fixing the same defect twice.
+
+## 0a. Delegate: at least one subagent per PR
+
+Addressing review comments on one or more PRs is orchestration work, not an editing task for the
+parent. **Spawn at least one subagent per PR** (a `task` entry per PR, in one batch when the harness
+supports it) and let each subagent own its PR end to end: read `prstate.py`, fix the findings, run
+the proving tests, commit, push, reply in the threads, resolve them, and report the new head SHA.
+
+- The parent must **not** edit a branch a subagent owns. It coordinates instead: shared build
+  locks/`CARGO_TARGET_DIR`s, the findings registry, CodeRabbit's per-repo review slot (one
+  outstanding `full review` at a time), and the final re-audit.
+- Give every subagent the PR number and repo, head SHA, exact findings (quote the review body),
+  its worktree path, the build/test command, and the reply format. A subagent without that context
+  re-derives it and burns its budget.
+- One PR may get more than one subagent only when its slices are truly independent; never split one
+  finding across agents.
+- The parent re-reads live state after the subagents report. A subagent's "done" is a claim, not a
+  measurement.
 
 ## 0. Identity
 
