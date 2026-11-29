@@ -40,6 +40,15 @@ Honest limits:
 
 ## Disk hygiene for a loop
 
+0. **Choose the physical volume first.** `lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS,ROTA` (or
+   `lsblk -d -o NAME,ROTA`) tells you which disks are solid state: `ROTA=1` is rotational. Put
+   scratch target dirs on an internal NVMe (`ROTA=0`), **never on a rotational/USB disk** such as
+   `/dev/sda` — a build there is both slow and fragile. Keep one target per worktree (rule 2 below)
+   even when the fast volume has room; a symlinked shared `CARGO_TARGET_DIR` is not a substitute for
+   per-worktree separation. Example:
+   `CARGO_TARGET_DIR=/run/media/<user>/<nvme-uuid>/omp-target/<worktree>`.
+   Check free space on that volume, not just `$HOME`. If a step genuinely needs root, ask the machine
+   owner to approve it (`pkexec <command>`), never `sudo` with a stored password.
 1. `df -h` before starting a build; stop and clean if free space is under ~10% of the volume.
 2. One `target/` per worktree, never a shared `CARGO_TARGET_DIR` across concurrent agents — cargo
    serialises on the lock and turns parallel work into a queue. **And never share one across

@@ -2,7 +2,7 @@
 name: pr-review-loop
 description: Drive open pull requests to a machine-checked clean state — CodeRabbit findings, CI failures, merge conflicts and human review comments — with per-PR subagent loops, a shared findings registry, and a stacked-PR split playbook. Use when asked to resolve review comments on one or more PRs, to keep a PR green until review is done, or to split a monolithic PR into reviewable pieces.
 metadata:
-  version: "17"
+  version: "18"
 ---
 
 # PR review loop
@@ -318,6 +318,9 @@ on the monolith after a slice forked) and why cherry-picks may be impossible.
 
 ## 5b. Builds: cache them, and watch the disk
 
+Put those `target/` trees on an internal NVMe (`lsblk -o NAME,ROTA`, `ROTA=0`), never on a rotational
+or USB disk such as `/dev/sda`; if root is needed, ask the owner to approve it with `pkexec`. They are
+still one per worktree — never share one `CARGO_TARGET_DIR` across branches.
 Several PRs in parallel means several `target/` trees; the reference run filled the volume to 100% and
 a full disk corrupted cargo metadata in a way that reads like a code failure — and on a Windows box a
 third-party endpoint scanner intermittently refuses to execute a freshly written build script
