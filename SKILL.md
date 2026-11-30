@@ -2,7 +2,7 @@
 name: pr-review-loop
 description: Drive open pull requests to a machine-checked clean state — CodeRabbit findings, CI failures, merge conflicts and human review comments — with per-PR subagent loops, a shared findings registry, and a stacked-PR split playbook. Use when asked to resolve review comments on one or more PRs, to keep a PR green until review is done, or to split a monolithic PR into reviewable pieces.
 metadata:
-  version: "20"
+  version: "21"
 ---
 
 # PR review loop
@@ -245,6 +245,11 @@ exists to avoid:
   Aggregate per head instead.
 - A body count can outlive its threads. Cross-check `unresolved_threads` before believing
   `actionable: N`.
+- **Collapsed review sections are work.** A CodeRabbit review body can say `Major comments: N` and move
+  the details into collapsed sections, with further findings in issue comments titled "Review comments
+  that did not fit the review summary". `prstate.py`/`audit_prs.py` do not parse them, so the PR shows
+  0 while the findings are open. Read the latest review body and those comments; verify every
+  Major/Critical against the head.
 - **A resolved thread is not evidence of a fix.** `resolveReviewThread` only flips a UI flag: the
   thread text survives, an author can resolve it without touching the code, and every later count
   omits it. `prstate.py` reporting `unresolved_threads: 0` cannot see a defect that still exists in
