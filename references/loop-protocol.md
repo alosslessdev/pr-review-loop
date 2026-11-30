@@ -135,6 +135,7 @@ work:
 |---|---|---|
 | `actionable: 0` but a finding is still open | newest review is an empty stub | aggregate counts per head, not per newest review |
 | Thread resolved, count unchanged | count is per review body, not state | record it as stale in the PR body and log |
+| Thread resolved but the defect is still in the code | `isResolved` is a UI flag, not a code state; resolving needs no fix | re-read the cited lines on the current head, comment with evidence and fix it |
 | An outside-diff finding silently disappears | later reviews only count findings in the changed files | keep a ledger of body-only findings and close each by commit; verify against the code, not the count |
 | CodeRabbit never re-reviews | skipped/paused/rate limited | `@coderabbitai resume` + `@coderabbitai full review`, one per head per window |
 | CodeRabbit says "reviews paused" | the series was paused (often stack-wide) and will not restart itself | `@coderabbitai resume`, confirm the reply "Reviews resumed", then request the review for the head |
