@@ -2,7 +2,7 @@
 name: pr-review-loop
 description: Drive open pull requests to a machine-checked clean state — CodeRabbit findings, CI failures, merge conflicts and human review comments — with per-PR subagent loops, a shared findings registry, and a stacked-PR split playbook. Use when asked to resolve review comments on one or more PRs, to keep a PR green until review is done, or to split a monolithic PR into reviewable pieces.
 metadata:
-  version: "21"
+  version: "22"
 ---
 
 # PR review loop
@@ -245,6 +245,14 @@ exists to avoid:
   Aggregate per head instead.
 - A body count can outlive its threads. Cross-check `unresolved_threads` before believing
   `actionable: N`.
+- **CodeRabbit's split-finding format is additive.** A review may show `Major comments: N` /
+  `Minor comments: N` / `Nitpick comments: N`, list some inline, and move the rest into issue
+  comments titled `Review comments that did not fit the review summary for <sha> (part k/n)` with
+  `Major comments (continued): N` / `Minor comments (continued): N`. This does **not** replace the
+  older inline / outside-diff / additional formats. Run `scripts/collect_cr_findings.py --repo
+  OWNER/NAME --pr N` for this format, and keep using `prstate.py` + `audit_prs.py` for the old ones;
+  the union is the work list. Minor and nitpick entries are still findings the user asked to address,
+  so enumerate them; do not let the aggregate counts stand in for the list.
 - **Collapsed review sections are work.** A CodeRabbit review body can say `Major comments: N` and move
   the details into collapsed sections, with further findings in issue comments titled "Review comments
   that did not fit the review summary". `prstate.py`/`audit_prs.py` do not parse them, so the PR shows

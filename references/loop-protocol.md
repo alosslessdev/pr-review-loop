@@ -135,6 +135,7 @@ work:
 |---|---|---|
 | `actionable: 0` but a finding is still open | newest review is an empty stub | aggregate counts per head, not per newest review |
 | Thread resolved, count unchanged | count is per review body, not state | record it as stale in the PR body and log |
+| Review shows `Major comments: N` but only a few inline entries | CodeRabbit's split-finding format moves the rest to `Review comments that did not fit the review summary for <sha> (part k/n)` issue comments | run `scripts/collect_cr_findings.py --repo OWNER/REPO --pr N`; this is additive to prstate/audit, not a replacement |
 | PR shows 0 CodeRabbit findings but the review body lists `Major comments: N` | CodeRabbit moved findings that did not fit into collapsed review-body sections and issue comments titled "Review comments that did not fit the review summary"; counts do not include them | read the latest review body and those issue comments; verify each Major/Critical against the head |
 | Thread resolved but the defect is still in the code | `isResolved` is a UI flag, not a code state; resolving needs no fix | re-read the cited lines on the current head, comment with evidence and fix it |
 | An outside-diff finding silently disappears | later reviews only count findings in the changed files | keep a ledger of body-only findings and close each by commit; verify against the code, not the count |
