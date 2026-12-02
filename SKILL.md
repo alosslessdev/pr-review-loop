@@ -2,7 +2,7 @@
 name: pr-review-loop
 description: Drive open pull requests to a machine-checked clean state — CodeRabbit findings, CI failures, merge conflicts and human review comments — with per-PR subagent loops, a shared findings registry, and a stacked-PR split playbook. Use when asked to resolve review comments on one or more PRs, to keep a PR green until review is done, or to split a monolithic PR into reviewable pieces.
 metadata:
-  version: "23"
+  version: "24"
 ---
 
 # PR review loop
@@ -46,7 +46,8 @@ and its comments carry the wrong name. Re-check identity before every write.
 
 ## 0b. Timeline
 
-Expect up to **72 hours** for a full loop. The gate alone can take an hour on a large workspace;
+Expect up to **~200 hours** for a full loop when several PRs share one CodeRabbit review pool and the
+split-finding format keeps adding follow-up rounds. The gate alone can take an hour on a large workspace;
 CodeRabbit's full review waits on its hourly quota and queue; a human reviewer follows their own
 clock (the Craft standards allow 3 days). Do not compress this by declaring clean early: a
 `pending`/`in_progress` verdict is a wait, and every fix round creates a new head that needs its own
