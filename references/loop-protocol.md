@@ -30,7 +30,11 @@ that the author may be read-only on the upstream repository.
    both intents, regenerate generated files inside the worktree, run the gate, push fast-forward.
 3. **CodeRabbit.** Fix findings; reply with the fixing commit; resolve the thread. Body-only
    findings (outside-diff, additional, unverified) have no thread — record the fix in a PR comment.
-4. **CI.** `gh run view <run_id> --log-failed`; fix the cause; push.
+4. **Make CI pass.** After every push, wait for the runs on that exact SHA and treat every failed or
+   pending check as an open finding. Read `gh run view <id> --log-failed`, reproduce the failing gate
+   step locally, fix it, push, and repeat. Never weaken a test. Do not finish while anything is
+   queued/in-progress/failed; `action_required` means CI never ran (fork PR) — run the full repo gate
+   locally and attach the transcript, but do not call it green.
 5. **Humans.** Implement each review point; reply bullet-by-bullet; `@<login> ready`.
 6. **CodeRabbit liveness.** If the head has no completed successful run and no run is in progress:
    post `@coderabbitai full review` (once per head SHA per quota window) and, when the bot reports
@@ -56,9 +60,14 @@ gh api graphql -f query='mutation { resolveReviewThread(input:{threadId:"<id>"})
 gh pr comment 1234 --repo OWNER/REPO --body "@coderabbitai resume"
 gh pr comment 1234 --repo OWNER/REPO --body "@coderabbitai full review"
 
-# CI
+# CI (part of every iteration, not a final check)
 gh pr checks 1234 --repo OWNER/REPO
+gh run list --repo OWNER/REPO --commit <sha> --limit 20
 gh run view <run_id> --repo OWNER/REPO --log-failed
+# reproduce the failing gate step locally before pushing a fix
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo nextest run --workspace --lib --bins --tests   # or the repo's documented gate
 
 # push (fork remote resolves to the author's fork)
 git push <remote> HEAD:<branch>

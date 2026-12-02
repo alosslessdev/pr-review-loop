@@ -59,11 +59,19 @@ the waiter wakes.
 A PR is done when — and only when — **two things are true**, re-read from the live API rather than
 remembered:
 
+**CI is part of the loop, not a final look.** After every push, wait for the workflow runs created
+for that exact SHA. A failing or in-progress check is an open finding: read
+`gh run view <id> --log-failed`, reproduce the failing gate locally, fix the cause, push, and repeat.
+Do not report clean, hand off, or start a review wait while a check on that head is running or failed.
+`action_required` / no run is **absent CI, not green**: run the repo gate end to end locally and attach
+the transcript, but say CI did not run.
+
 1. **Every GitHub check on the current head is green** — the repo's `gate`, CodeRabbit, SonarCloud,
-   and any other workflow. **`skipped` is fine** — what matters is that every check which actually
-   *ran* is green. `pending` is not green (wait it out), `action_required` is absent rather than green
-   (fork PRs need maintainer approval), and a check that failed once must be fixed, not re-run until it
-   passes.
+   and any other workflow, and you have watched the newest push's runs to completion. **`skipped` is
+   fine** — what matters is that every check which actually *ran* is green. `pending`/`in_progress` is
+   not green (wait it out), `action_required` is absent rather than green (fork PRs need maintainer
+   approval), and a check that failed once must be fixed, not re-run until it passes. The failing
+   gate's own step is the authority: `fmt`, `clippy`, `test`, `keytips`, `parity`, `docs`, etc.
 2. **CodeRabbit has been looped to clean** — all of:
    - every actionable comment addressed (0 actionable, 0 outside-diff, 0 additional on the head);
    - no new ones after the last review: the newest review is *on the current head*, so nothing is
@@ -196,7 +204,12 @@ to react). Each iteration:
    comments`, `Additional comments`, unverified findings). Reply in-thread with the fixing commit,
    then resolve the thread. A finding that is factually wrong gets an evidence-backed reply, then
    resolution.
-4. Fix CI failures from their logs (`gh run view <id> --log-failed`), never by weakening a test.
+4. **Make CI pass — every iteration.** After every push, list the runs for that SHA
+   (`gh run list --commit <sha> --limit 20`), wait for queued/in-progress ones, and for each failed
+   job run `gh run view <id> --log-failed`. Reproduce the failing gate step locally (`fmt`, `clippy`,
+   `test`, `keytips`, `parity`, …), fix the cause, push, and watch the new SHA. Never weaken a test or
+   dismiss a failure as infrastructure without comparing the same step on the base branch. Do not
+   advance while any run is pending; a PR with a red or still-running gate is not clean.
 5. Handle human reviews: implement each point, reply bullet-by-bullet, post `@<reviewer> ready`.
 6. CodeRabbit liveness, after **every** push — including a merge of `main`: a new head does not
    unpause the series. A paused series never restarts by itself; a plain `@coderabbitai review` is
