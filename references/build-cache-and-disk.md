@@ -38,6 +38,15 @@ Honest limits:
   the *recompilation* cost, not the linking cost.
 - The cache itself costs disk (`SCCACHE_CACHE_SIZE`); keep it on the same volume and evict by size.
 
+## A shared build lock can be held forever
+
+A `flock /tmp/omp-cargo.lock` serialising many agents is only as good as its holder. Observed: an
+unrelated 2-day-old `omp --resume` process kept the lock file open on several FDs, so every worker's
+`flock` waited without ever running cargo. `fuser -v /tmp/omp-cargo.lock` / `lsof` names the holder;
+if it is another user session, **do not kill it**. Switch the batch to a fresh lock file
+(`/tmp/omp-cargo-2.lock`), broadcast the new path to every worker, and cancel commands still blocked
+on the old one.
+
 ## Disk hygiene for a loop
 
 0. **Choose the physical volume first.** `lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS,ROTA` (or
