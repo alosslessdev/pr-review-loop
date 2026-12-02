@@ -2,7 +2,7 @@
 name: pr-review-loop
 description: Drive open pull requests to a machine-checked clean state — CodeRabbit findings, CI failures, merge conflicts and human review comments — with per-PR subagent loops, a shared findings registry, and a stacked-PR split playbook. Use when asked to resolve review comments on one or more PRs, to keep a PR green until review is done, or to split a monolithic PR into reviewable pieces.
 metadata:
-  version: "22"
+  version: "23"
 ---
 
 # PR review loop
@@ -91,6 +91,14 @@ see the note on mergeable below. Everything below elaborates those two points:
   review that head until `@coderabbitai resume` is posted.
 - CI green on that head (no failed, no pending). A fork PR whose workflows sit in `action_required`
   is *not* a failure — record the local gate as evidence instead.
+- **Conflicts are not normally chased.** The default is to leave a dirty branch alone; it will go
+  dirty again and resolving it discards a review verdict.
+- **User-directed batch conflict pass (explicit override).** After a large refactor, or whenever the
+  user says "resolve all conflicts, merge main once, then restart the loop on all PRs", that
+  authorises a one-time merge of `upstream/main` into **every conflicting PR in the named batch**,
+  one dedicated merge commit per PR, preserving both intents. This is an explicit exception to the
+  normal no-conflict-chasing rule, not the default cadence. Re-run the audit/CodeRabbit loop after
+  the merge heads land.
 - **User-directed single main merge.** When the user says "merge with main once, then run the loop
   again from the beginning", do exactly that: fetch the latest `upstream/main` once; merge it only
   into PRs whose live `mergeable` is `CONFLICTING` (leave mergeable PRs alone); keep one merge commit
