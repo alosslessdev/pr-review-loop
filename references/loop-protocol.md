@@ -51,6 +51,8 @@ PR_REPO=owner/repo python prstate.py 1234
 # wait outside the agent (never report done at in_progress)
 python wait_verdict.py --repo OWNER/REPO --pr 1234              # final verdict on head
 python wait_verdict.py --repos OWNER/A,OWNER/B --until clean    # stop-condition wait
+python wait_reviewer.py --repo OWNER/REPO --pr 1234 \
+  --reviewer FredApps --hours 24 --interval 300                 # human re-review, 24 h / 5 min
 
 # reply in a review thread (id from state output) then resolve it
 gh api repos/OWNER/REPO/pulls/1234/comments/<comment_id>/replies -f body="Fixed in <sha>: ..."

@@ -211,6 +211,10 @@ to react). Each iteration:
    dismiss a failure as infrastructure without comparing the same step on the base branch. Do not
    advance while any run is pending; a PR with a red or still-running gate is not clean.
 5. Handle human reviews: implement each point, reply bullet-by-bullet, post `@<reviewer> ready`.
+   Then hand the wait to `scripts/wait_reviewer.py --repo OWNER/REPO --pr N --reviewer <login>`
+   (default **24 h**, polling every **5 min**). A timeout is not approval: leave the PR pushed,
+   report the timeout, and keep the request open. For the DAX slices the reviewer is `FredApps`.
+   Do not keep an agent alive just to poll for a human.
 6. CodeRabbit liveness, after **every** push — including a merge of `main`: a new head does not
    unpause the series. A paused series never restarts by itself; a plain `@coderabbitai review` is
    ignored while paused, and `wait_verdict.py` cannot settle it. Check `cr.review_state`; if
