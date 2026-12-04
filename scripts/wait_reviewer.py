@@ -73,6 +73,7 @@ def main(argv=None):
     print(f"watching {a.repo} {prs} for a new {a.reviewer} review on the current head "
           f"after {start.isoformat()} every {a.interval}s for {a.hours}h", flush=True)
 
+    reported = set()
     for i in range(1, iterations + 1):
         pending = []
         for pr in prs:
@@ -94,9 +95,11 @@ def main(argv=None):
                         newest = (at, review)
             if newest:
                 at, review = newest
-                body = (review.get("body") or "").replace("\n", " ")
-                print(f"{a.repo}#{pr}: NEW {review['state']} at {at.isoformat()} "
-                      f"head={head[:8]} body={body[:300]}", flush=True)
+                if pr not in reported:
+                    body = (review.get("body") or "").replace("\n", " ")
+                    print(f"{a.repo}#{pr}: NEW {review['state']} at {at.isoformat()} "
+                          f"head={head[:8]} body={body[:300]}", flush=True)
+                    reported.add(pr)
             else:
                 pending.append(pr)
                 print(f"{a.repo}#{pr}: waiting (head={head[:8]})", flush=True)
