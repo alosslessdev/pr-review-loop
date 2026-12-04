@@ -66,6 +66,21 @@ Do not report clean, hand off, or start a review wait while a check on that head
 `action_required` / no run is **absent CI, not green**: run the repo gate end to end locally and attach
 the transcript, but say CI did not run.
 
+**CI failures are adjusted in code, config or test — never by weakening the gate.** Triage the exact
+failed step and reproduce that command locally:
+
+| Failed step | Adjustment |
+|---|---|
+| `fmt` | run the repo formatter, commit only the formatting |
+| `clippy` | run the exact `-D warnings` command, fix every lint (no `allow` unless the lint is wrong) |
+| `test` / `doctest` | run the named failing test, fix code or a genuinely stale test — never delete the assertion |
+| `assets` / `layers` / `parity` / `keytips` | run the corresponding `xtask`, commit the generated file |
+| dependency / lockfile | fix the manifest or refresh the lock; do not pin around the failure |
+| `wasm`/target missing on this host | **environment-blocked**: record it with the exact `E0463` evidence, do not call it green |
+| runner infrastructure | compare the same step on the base branch; rerun only when the failure is provably unrelated |
+
+After every fix, push and watch the **new** SHA. A failure is never closed by rerun alone.
+
 1. **Every GitHub check on the current head is green** — the repo's `gate`, CodeRabbit, SonarCloud,
    and any other workflow, and you have watched the newest push's runs to completion. **`skipped` is
    fine** — what matters is that every check which actually *ran* is green. `pending`/`in_progress` is

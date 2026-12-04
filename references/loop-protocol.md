@@ -35,6 +35,13 @@ that the author may be read-only on the upstream repository.
    step locally, fix it, push, and repeat. Never weaken a test. Do not finish while anything is
    queued/in-progress/failed; `action_required` means CI never ran (fork PR) — run the full repo gate
    locally and attach the transcript, but do not call it green.
+
+   Triage by the failed step: `fmt` → run the formatter; `clippy` → exact `-D warnings` fixes;
+   `test`/`doctest` → run the named test, fix code or a genuinely stale test, never delete the
+   assertion; generated gates (`assets`/`layers`/`parity`/`keytips`) → regenerate and commit;
+   dependency/lock → fix the manifest/lock; missing wasm target → environment-blocked with the
+   `E0463` evidence, not green; runner-only failure → compare base and rerun only if provably
+   unrelated. Never edit CI to make a red step disappear.
 5. **Humans.** Implement each review point; reply bullet-by-bullet; `@<login> ready`.
 6. **CodeRabbit liveness.** If the head has no completed successful run and no run is in progress:
    post `@coderabbitai full review` (once per head SHA per quota window) and, when the bot reports
