@@ -131,6 +131,32 @@ def gather(repo, pr, me=None):
     cr_issues = [c for c in paginated(f"repos/{repo}/issues/{pr}/comments?per_page=100")
                  if (c.get("user") or {}).get("login") in BOTS]
     comment_paused = any(pause_re.search(c.get("body") or "") for c in cr_issues[-6:]) if cr_issues else False
+    # States that are not verdicts and each need their own recovery action:
+    #  * "Rate Limit Exceeded": the bot answers that it did not process the command and will not
+    #    retry it, so the command has to be re-posted after the reset — a rate-limited reply is not
+    #    a review and not a clean PR.
+    #  * paused by the reviewed-commit limit ("automatic reviews for this PR after reaching the
+    #    reviewed commit limit"): same recovery as any pause — `@coderabbitai resume`, then a
+    #    `full review` once the bot confirms.
+    #  * a failed / timed-out CodeRabbit check run: the review itself errored; read the run output
+    #    and re-trigger with `@coderabbitai full review`.
+    limit_re = re.compile(r"reviewed commit limit", re.I)
+    rate_re = re.compile(r"rate limit exceeded", re.I)
+    not_processed_re = re.compile(r"did(?:n't| not) process this message", re.I)
+    cr_recent = cr_issues[-6:] if cr_issues else []
+    rate_limited = any(
+        rate_re.search(c.get("body") or "") and not_processed_re.search(c.get("body") or "")
+        for c in cr_recent
+    ) or any(rate_re.search(((c.get("output") or {}).get("title") or "")
+                             + ((c.get("output") or {}).get("summary") or ""))
+             for c in cr_runs)
+    commit_limit_paused = any(
+        limit_re.search(((c.get("output") or {}).get("title") or "")
+                        + ((c.get("output") or {}).get("summary") or ""))
+        for c in cr_runs
+    ) or any(limit_re.search(c.get("body") or "") for c in cr_recent)
+    cr_failed = [c for c in cr_runs
+                 if c.get("conclusion") in ("failure", "timed_out", "cancelled")]
     in_progress = any(c.get("status") != "completed" for c in cr_runs)
     review_state = ("final" if cr_final else
                     "in_progress" if in_progress else
@@ -142,6 +168,11 @@ def gather(repo, pr, me=None):
     outside = count([r"Outside diff range comments \((\d+)\)"], bodies)
     nitpicks = count([r"(?:Nitpick comments|Nitpicks):\s*(\d+)"], bodies)
     additional = count([r"Additional comments:\s*(\d+)"], bodies)
+    # "Out of Scope Changes" is a review-body section of findings that carry no thread, so no count
+    # and no thread list can see it. It is work.
+    oos_blob = "\n".join(bodies)
+    out_of_scope = count([r"Out of Scope Changes\s*\((\d+)\)"], bodies) or len(
+        re.findall(r"Out of Scope Changes", oos_blob, re.I))
 
     threads = []
     for t in (g.get("reviewThreads", {}).get("nodes") or []):
@@ -217,6 +248,10 @@ def gather(repo, pr, me=None):
             "newest_review_at": (newest or {}).get("submittedAt"),
             "actionable": actionable, "outside_diff": outside,
             "nitpicks": nitpicks, "additional": additional,
+            "out_of_scope": out_of_scope,
+            "rate_limited": rate_limited,
+            "commit_limit_paused": commit_limit_paused,
+            "cr_failed": [c.get("name") for c in cr_failed],
         },
         "unresolved_threads": [t for t in threads if not t["resolved"]],
         "resolved_threads": len([t for t in threads if t["resolved"]]),
@@ -243,6 +278,18 @@ def gather(repo, pr, me=None):
         b.append(f"coderabbit: {actionable} actionable / {outside} outside-diff / {additional} additional")
     if out["cr"]["paused"]:
         b.append("coderabbit: reviews paused on this head (post '@coderabbitai resume')")
+    if out["cr"]["commit_limit_paused"]:
+        b.append("coderabbit: series paused by the reviewed-commit limit (post '@coderabbitai resume', "
+                 "then '@coderabbitai full review' once it confirms)")
+    if out["cr"]["rate_limited"]:
+        b.append("coderabbit: rate limited on this head — the bot did not process the command; "
+                 "re-post '@coderabbitai full review' after the reset")
+    if out["cr"]["cr_failed"]:
+        b.append("coderabbit: check run failed (" + ", ".join(out["cr"]["cr_failed"])
+                 + ") — read the run output and re-trigger with '@coderabbitai full review'")
+    if out["cr"]["out_of_scope"]:
+        b.append(f"coderabbit: {out['cr']['out_of_scope']} 'Out of Scope Changes' section(s) in the "
+                 "review body — enumerate and close each by name")
     if out["unresolved_threads"]:
         b.append(f"threads: {len(out['unresolved_threads'])} unresolved")
     if blocking_reviews:

@@ -83,27 +83,56 @@ def main():
                         "url": "", "source": "review-summary",
                     })
 
-    # Follow-up issue comments for this head.
-    for c in comments:
-        body = c.get("body") or ""
-        if head not in body and f"coderabbit-collapsed-overflow:v1:{head}" not in body:
-            continue
-        sev = None
-        # Walk severity headers and path sections in order.
-        events = [(m.start(), "sev", m.group(1)) for m in SEV_HEAD.finditer(body)]
-        events += [(m.start(), "path", m.group(1).strip()) for m in PATH_HEAD.finditer(body)]
-        events.sort()
-        # Split by path sections, keeping the nearest preceding severity.
-        path_hits = list(PATH_HEAD.finditer(body))
+    # Unresolved review threads (covers Minor/Nitpick comments posted on an older commit).
+    owner, name = repo.split("/", 1)
+    query = """query($owner:String!,$name:String!,$pr:Int!,$cursor:String){
+      repository(owner:$owner,name:$name){pullRequest(number:$pr){
+        reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor}
+          nodes{isResolved isOutdated path line comments(first:1){nodes{body path line originalLine url commit{oid}}}}}}}}"""
+    cursor = None
+    while True:
+        args = ["api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}",
+                "-f", f"name={name}", "-F", f"pr={pr}"]
+        if cursor:
+            args += ["-f", f"cursor={cursor}"]
+        data = json.loads(gh(*args))
+        threads = data["data"]["repository"]["pullRequest"]["reviewThreads"]
+        for t in threads["nodes"]:
+            if t.get("isResolved"):
+                continue
+            for c in (t.get("comments") or {}).get("nodes") or []:
+                body = c.get("body") or ""
+                sev = re.search(rf"alt=\"({SEV})\"|\*\*({SEV})\*\*", body)
+                if not sev:
+                    continue
+                severity = sev.group(1) or sev.group(2)
+                title = re.search(r"\n\s*\*\*(.+?)\*\*", body, re.S)
+                if not title:
+                    title = re.search(r"<strong>(.+?)</strong>", body, re.S)
+                findings.append({
+                    "severity": severity,
+                    "title": re.sub(r"<[^>]+>", "", title.group(1)).strip() if title else "",
+                    "path": c.get("path") or t.get("path") or "",
+                    "line": str(c.get("line") or c.get("originalLine") or t.get("line") or ""),
+                    "url": c.get("url") or "",
+                    "source": "inline-thread",
+                    "body": re.sub(r"<[^>]+>", "", body).strip()[:4000],
+                })
+        if not threads["pageInfo"]["hasNextPage"]:
+            break
+        cursor = threads["pageInfo"]["endCursor"]
+
+    def parse_path_blocks(text, source_url):
+        out = []
+        path_hits = list(PATH_HEAD.finditer(text))
         for i, pm in enumerate(path_hits):
             current_path = pm.group(1).strip()
             start = pm.end()
-            end = path_hits[i + 1].start() if i + 1 < len(path_hits) else len(body)
-            seg = body[start:end]
-            preceding = [m for m in SEV_HEAD.finditer(body[: pm.start()])]
+            end = path_hits[i + 1].start() if i + 1 < len(path_hits) else len(text)
+            seg = text[start:end]
+            preceding = [m for m in SEV_HEAD.finditer(text[: pm.start()])]
             sev = preceding[-1].group(1) if preceding else "Major"
             parts = CR_ID.split(seg)
-            # parts: block, id, block, id, ... -- the id closes the block before it.
             for j in range(0, len(parts), 2):
                 block = parts[j]
                 cid = parts[j + 1] if j + 1 < len(parts) else ""
@@ -115,13 +144,25 @@ def main():
                 if not title:
                     title = re.search(r"\*\*(.+?)\*\*", block, re.S)
                 body_text = block.split("<!-- ai-agent-prompt:start -->")[0]
-                findings.append({
+                out.append({
                     "severity": (severity.group(1) if severity else sev),
                     "title": re.sub(r"<[^>]+>", "", title.group(1)).strip() if title else "",
                     "path": current_path, "line": line.group(1) if line else "",
-                    "url": c.get("html_url", ""), "source": "overflow",
+                    "url": source_url, "source": "body-section",
                     "cr_comment": cid, "body": re.sub(r"<[^>]+>", "", body_text).strip()[:4000],
                 })
+        return out
+
+    recent = sorted(reviews, key=lambda r: r.get("submitted_at") or "")[-3:]
+    for r in recent:
+        findings.extend(parse_path_blocks(r.get("body") or "", r.get("html_url") or ""))
+
+    # Follow-up issue comments for this head.
+    for c in comments:
+        body = c.get("body") or ""
+        if head not in body and f"coderabbit-collapsed-overflow:v1:{head}" not in body:
+            continue
+        findings.extend(parse_path_blocks(body, c.get("html_url") or ""))
 
     # Deduplicate by cr id, else path+line+title.
     seen, unique = set(), []

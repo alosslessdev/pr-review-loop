@@ -2,7 +2,7 @@
 name: pr-review-loop
 description: Drive open pull requests to a machine-checked clean state — CodeRabbit findings, CI failures, merge conflicts and human review comments — with per-PR subagent loops, a shared findings registry, and a stacked-PR split playbook. Use when asked to resolve review comments on one or more PRs, to keep a PR green until review is done, or to split a monolithic PR into reviewable pieces.
 metadata:
-  version: "24"
+  version: "25"
 ---
 
 # PR review loop
@@ -275,6 +275,34 @@ looks for evidence it was closed:
 
 `needs-review` and `likely` rows are the backlog. Fix them, or close them with an evidence-backed
 comment; do not let "0 findings on the latest review" stand in for "no open work".
+
+## 2c. CodeRabbit states that are not verdicts
+
+Four states leave a PR looking settled while CodeRabbit never reviewed its head. `prstate.py` reports
+each one and adds a blocker; none of them is a verdict, and none of them is "done".
+
+| State | Signal | Recovery |
+|---|---|---|
+| paused | `cr.review_state: paused`; check-run title `Review paused` / `Skipped`; "reviews paused" in the summary | `@coderabbitai resume`, wait for "Reviews resumed", then one `@coderabbitai full review` |
+| paused by the reviewed-commit limit | bot text "automatic reviews for this PR after reaching the reviewed commit limit. Later commits may go unreviewed while reviews are paused. Comment `@coderabbitai resume` to resume automatic reviews"; `cr.commit_limit_paused` | same recovery — and expect it to recur on a branch that keeps receiving commits, so re-check after every long fix round |
+| rate limited | bot reply "Rate Limit Exceeded … didn't process this message"; `cr.rate_limited` | re-post the **same** command once after the reset time in that reply. Never burst: each attempt burns another reply, and the bot does not queue the earlier one |
+| failed / timed-out check run | `cr.cr_failed`; the review errored rather than finishing | read the run output (`gh api repos/O/R/commits/<sha>/check-runs`), fix only what it names, then re-trigger one `full review` |
+
+A fifth case is not a state but a hidden work list: a review body's **`Out of Scope Changes`** section
+carries findings with no thread, so no count and no thread list can see it (`cr.out_of_scope`).
+Enumerate its items and close each by name — a commit, or `file:line` evidence.
+
+Sweep all of them across a repository with the audit half:
+
+```bash
+python ~/.agents/skills/pr-backlog-audit/scripts/scan_cr_states.py --repo storytold/gridcraft
+python ~/.agents/skills/pr-backlog-audit/scripts/scan_cr_states.py --repos storytold/gridcraft,storytold/deckcraft --resume
+```
+
+`--resume` posts one resume comment per paused PR and never retries; `--full-review` posts one
+`full review` on heads with no completed review that are not rate limited, and lists the rate-limited
+ones with the instruction to re-run after the reset. A pause in a stack can freeze every PR at once,
+so sweep before waiting on any single verdict.
 
 ## 3. Never trust a summary of state
 
