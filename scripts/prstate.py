@@ -242,6 +242,42 @@ def gather(repo, pr, me=None):
                       "url": c.get("html_url"), "path": c.get("path"),
                       "body": (c.get("body") or "")[:1500]})
 
+    # Other review bots (e.g. autocraft-bot) post reviews or issue comments too. They are not
+    # CodeRabbit and not a human reviewer, but their findings are work: detect any non-housekeeping
+    # account whose login looks like a bot and report it so the loop reads and addresses it.
+    housekeeping = {"coderabbitai", "coderabbitai[bot]", "dependabot", "dependabot[bot]",
+                    "github-actions", "github-actions[bot]", "sonarcloud", "codecov",
+                    "renovate", "renovate[bot]", "allcontributors", "allcontributors[bot]",
+                    "sonarcloud[bot]", "codecov[bot]"}
+    bot_re = re.compile(r"\[bot\]$|bot$", re.I)
+    other_bots = {}
+
+    def _note_bot(login, on_head_flag=False):
+        if not login or login == me or login.lower() in housekeeping:
+            return
+        if not bot_re.search(login):
+            return
+        d = other_bots.setdefault(login, {"reviews": 0, "on_head": False, "comments": 0,
+                                          "threads": 0})
+        if on_head_flag:
+            d["on_head"] = True
+
+    for r in (g.get("reviews", {}).get("nodes") or []):
+        login = (r.get("author") or {}).get("login")
+        if login and login.lower() not in housekeeping and bot_re.search(login):
+            _note_bot(login, (r.get("commit") or {}).get("oid") == sha)
+            other_bots[login]["reviews"] += 1
+    for c in paginated(f"repos/{repo}/issues/{pr}/comments?per_page=100"):
+        login = (c.get("user") or {}).get("login")
+        if login and login.lower() not in housekeeping and bot_re.search(login):
+            _note_bot(login)
+            other_bots[login]["comments"] += 1
+    for c in paginated(f"repos/{repo}/pulls/{pr}/comments?per_page=100"):
+        login = (c.get("user") or {}).get("login")
+        if login and login.lower() not in housekeeping and bot_re.search(login):
+            _note_bot(login)
+            other_bots[login]["comments"] += 1
+
     body = pull.get("body") or ""
     checklist = {
         "total": len(re.findall(r"^- \[ \]", body, re.M)) + len(re.findall(r"^- \[x\]", body, re.M | re.I)),
@@ -286,6 +322,7 @@ def gather(repo, pr, me=None):
         "resolved_threads": len([t for t in threads if t["resolved"]]),
         "human_reviews": human_reviews,
         "human_comments": human,
+        "other_bots": other_bots,
         "cross_refs": [c for c in cross if c.get("number")],
         "review": {
             "decision": review_decision or ("CHANGES_REQUESTED" if blocking_reviews else None),
@@ -323,6 +360,10 @@ def gather(repo, pr, me=None):
         b.append(f"threads: {len(out['unresolved_threads'])} unresolved")
     if blocking_reviews:
         b.append("review: CHANGES_REQUESTED by " + ", ".join(r["author"] for r in blocking_reviews))
+    for login, d in out["other_bots"].items():
+        if d["on_head"]:
+            b.append(f"review bot {login}: {d['reviews']} review(s), {d['comments']} comment(s) — "
+                     "read and address its findings, then re-request its review on the new head")
     if out["ci"]["failed"]:
         b.append("ci: " + ", ".join(c["name"] for c in out["ci"]["failed"]))
     if out["ci"]["pending"]:

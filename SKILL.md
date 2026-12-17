@@ -2,7 +2,7 @@
 name: pr-review-loop
 description: Drive open pull requests to a machine-checked clean state — CodeRabbit findings, CI failures, merge conflicts and human review comments — with per-PR subagent loops, a shared findings registry, and a stacked-PR split playbook. Use when asked to resolve review comments on one or more PRs, to keep a PR green until review is done, or to split a monolithic PR into reviewable pieces.
 metadata:
-  version: "25"
+  version: "26"
 ---
 
 # PR review loop
@@ -303,6 +303,45 @@ python ~/.agents/skills/pr-backlog-audit/scripts/scan_cr_states.py --repos story
 `full review` on heads with no completed review that are not rate limited, and lists the rate-limited
 ones with the instruction to re-run after the reset. A pause in a stack can freeze every PR at once,
 so sweep before waiting on any single verdict.
+
+## 2d. Other review bots and additive CodeRabbit message rounds
+
+CodeRabbit is not the only reviewer that posts findings, and its output is not one message per head.
+Both widen the work list; neither replaces the loop — iterate each to zero like any finding.
+
+**Other review bots (e.g. `autocraft-bot`).** A second bot may post a review or a long issue comment
+with blocking and non-blocking defects. It is neither CodeRabbit (so `cr.*` counts do not include it)
+nor a human reviewer (`human_scan.py` drops `[bot]` logins from the human queue). Treat its findings
+as part of the work list for the head:
+
+- Find the exact login from the PR itself (`gh api repos/O/R/pulls/N/reviews --jq '.[].user.login'`,
+  plus `/issues/N/comments` and `/pulls/N/comments`) — do not guess the account name.
+- `prstate.py` reports it in `other_bots` (`reviews`, `comments`, `on_head`) and adds a blocker when
+  its review is on the current head. Read that review/comment in full; every blocking and non-blocking
+  defect is an item: fix with a regression test or refute with `file:line` evidence.
+- Reply where the reviewer will see it (thread or PR comment) and resolve any thread it opened.
+- After pushing fixes, re-request the bot's review the same way you would for CodeRabbit if it
+  re-reviews on push or on a command/mention (check its previous review for the trigger it names);
+  otherwise record that it has no re-review mechanism and that the new head's fixes answer each item
+  by commit/`file:line`. A new head that the bot has not re-reviewed is a wait, not clean.
+- Iterate: if its re-review raises new findings, fix/refute them, push, and repeat until the bot has
+  no open findings on the final head.
+
+**New CodeRabbit message rounds are additive.** Beyond inline threads and the
+outside-diff/additional body sections, CodeRabbit now posts:
+- issue comments titled `Review comments that did not fit the review summary for <sha> (part k/n)`
+  with `Major comments (continued): N` / `Minor comments (continued): N`;
+- review bodies with collapsed overflow sections (`Major comments: N`, `Minor comments: N`) whose
+  details are not inline;
+- reviews whose body says `Actionable comments posted (N)` with a `Minor comments: N` /
+  `Nitpick comments: N` overflow block.
+
+Each of these is a round of findings, not a summary replacement — the older inline/outside-diff/
+additional formats still appear alongside. Enumerate them all with
+`scripts/collect_cr_findings.py --repo O/R --pr N` (it is additive to `prstate.py` and
+`audit_prs.py`), fix or refute every Major/Critical and treat Minor items as work too, then push —
+the next round can add more parts or new findings. Iterate until a `final` verdict on the current head
+has 0 actionable / 0 outside-diff / 0 additional / 0 unresolved threads and no new overflow parts.
 
 ## 3. Never trust a summary of state
 
