@@ -5,7 +5,8 @@ Reports the things the loop actually gates on, and nothing that needs interpreta
 
   * CodeRabbit counts, aggregated across every review posted on the *current head* (an empty stub
     review posted after a real one must not hide its findings);
-  * unresolved review threads with their GraphQL ids (needed to resolve them);
+  * unresolved review threads with their GraphQL ids (needed to resolve them) — paginated across
+    every page, so a PR with more than 100 threads still reports its true unresolved count;
   * human reviews and comments (excluding bots and yourself);
   * CI failures and pending checks on the head;
   * mergeability (as information — conflicts are expected when the base moves fast), the GitHub review
@@ -74,9 +75,37 @@ def count(patterns, bodies):
 
 
 FIELDS = """headRefOid mergeable mergeStateStatus reviewDecision
-reviews(last:50){nodes{author{login} state body submittedAt commit{oid}}}
-reviewThreads(first:100){nodes{id isResolved isOutdated path line
-  comments(first:40){nodes{id author{login} path line body createdAt url}}}}"""
+reviews(last:50){nodes{author{login} state body submittedAt commit{oid}}}"""
+
+
+def all_threads(owner, name, pr):
+    """Every review thread, paginated — a single first:100 page hides the rest.
+
+    A PR with >100 threads (routine after a long CodeRabbit loop) otherwise reports
+    `unresolved_threads: 0` while the extra threads sit unresolved on later pages.
+    """
+    query = (
+        'query($owner:String!,$name:String!,$pr:Int!,$cursor:String){'
+        'repository(owner:$owner,name:$name){pullRequest(number:$pr){'
+        'reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor}'
+        'nodes{id isResolved isOutdated path line comments(first:40){nodes{id author{login}'
+        ' path line body createdAt url}}}}}}}'
+    )
+    out, cursor = [], None
+    while True:
+        args = ["api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}",
+                "-f", f"name={name}", "-F", f"pr={pr}"]
+        if cursor:
+            args += ["-f", f"cursor={cursor}"]
+        d = ghj(*args)
+        rt = (((((d.get("data") or {}).get("repository") or {}).get("pullRequest") or {})
+               .get("reviewThreads")) or {})
+        out.extend(rt.get("nodes") or [])
+        pi = rt.get("pageInfo") or {}
+        if not pi.get("hasNextPage") or not pi.get("endCursor"):
+            break
+        cursor = pi.get("endCursor")
+    return out
 
 
 def gather(repo, pr, me=None):
@@ -175,7 +204,7 @@ def gather(repo, pr, me=None):
         re.findall(r"Out of Scope Changes", oos_blob, re.I))
 
     threads = []
-    for t in (g.get("reviewThreads", {}).get("nodes") or []):
+    for t in all_threads(owner, name, pr):
         cs = t["comments"]["nodes"]
         if not cs:
             continue
