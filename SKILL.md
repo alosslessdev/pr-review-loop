@@ -2,7 +2,7 @@
 name: pr-review-loop
 description: Drive open pull requests to a machine-checked clean state — CodeRabbit findings, CI failures, merge conflicts and human review comments — with per-PR subagent loops, a shared findings registry, and a stacked-PR split playbook. Use when asked to resolve review comments on one or more PRs, to keep a PR green until review is done, or to split a monolithic PR into reviewable pieces.
 metadata:
-  version: "26"
+  version: "27"
 ---
 
 # PR review loop
@@ -342,6 +342,23 @@ additional formats still appear alongside. Enumerate them all with
 `audit_prs.py`), fix or refute every Major/Critical and treat Minor items as work too, then push —
 the next round can add more parts or new findings. Iterate until a `final` verdict on the current head
 has 0 actionable / 0 outside-diff / 0 additional / 0 unresolved threads and no new overflow parts.
+
+**Architecture Findings and disputed bot replies are work too.** A CodeRabbit review body can carry a
+`#### Architecture Findings` section whose rows are delimited by
+`<!-- actionable-architecture-row:start -->` … `<!-- actionable-architecture-row:end -->` with a
+severity comment and a long `<div>` description. They have **no thread**, are **not** included in
+actionable/outside-diff/additional counts, and are routinely lost across fix rounds. Read the latest
+on-head review body, list every architecture row, decide each against the head (fix with a
+regression test, or refute with `file:line` evidence), and close each **by name** in a PR-comment
+ledger. Likewise, a CodeRabbit reply that says it is **not marking a finding as resolved**, that the
+issue **remains**, **still reproduces**, **is still not fixed**, or similar is an open finding even
+if the thread is marked resolved or every count is zero — answer it with a fixing commit or
+evidence-backed refutation and do not call the PR clean while it stands.
+
+Audit all open PRs with `pr-backlog-audit`'s `scripts/audit_cr_open.py --repos OWNER/A,OWNER/B`
+(architecture rows, disputed replies, unresolved threads, outside-diff/additional/out-of-scope
+sections). Every PR it flags needs its loop restarted — one subagent per PR — until each listed item
+is closed by name.
 
 ## 3. Never trust a summary of state
 
