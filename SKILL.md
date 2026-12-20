@@ -496,6 +496,31 @@ so a deleted `target/` does not cost a cold rebuild, one `target/` per worktree 
 `CARGO_TARGET_DIR` across concurrent agents), and delete a worktree's `target/` once that PR is at its
 stop condition. Details and the verified numbers: `references/build-cache-and-disk.md`.
 
+## 5c. Memory: do not OOM the host
+Many PRs in parallel means several rustc/cargo trees competing for one small RAM pool (the reference
+box: 19 GB total, 12 cores, swap nearly exhausted). OOM kills look like code failures — rustc dies
+after codegen with `process didn't exit successfully` / `signal: 15` and **no `error[E...]` line** —
+and they waste the whole build window. Before starting any non-trivial build:
+
+- `free -g` and `uptime`. If available RAM is < 4 GB or load > `2 × nproc`, do not start a workspace
+  build: do file edits/tests on already-warm targets, or wait for a slot.
+- **Serialize** heavy builds with a host-wide lock: `flock /tmp/omp-build-1.lock <cmd>` (the host
+  `agent-tmp/cargo-pool.sh` uses slots 1–3 the same way). One build at a time per agent, one
+  workspace/clippy build across the host when possible.
+- `CARGO_BUILD_JOBS=1` (or at most 2) when RAM is tight; never `-j $(nproc)` on 12+ cores.
+- **Never** run `cargo test --workspace` / `cargo clippy --workspace --all-targets` while another agent
+  is compiling — link many test binaries at once is what tips the host over. Prefer per-crate,
+  per-binary: `cargo test -p <crate> --lib`, `cargo test -p <crate> --test <name>`, `cargo check -p ...`.
+- Keep build output on the NVMe `CARGO_TARGET_DIR`; do **not** change `CARGO_HOME` to a fresh dir
+  (it recompiles every dependency and multiplies memory/disk use). Avoid `CARGO_INCREMENTAL=1` with
+  huge trees (`CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0` keeps artifact size down).
+- Background long compiles with a log (`... > /tmp/build.log 2>&1 &`) and check the log instead of
+  re-launching duplicate builds; check for a leftover rustc before retrying.
+- If a rustc/cargo process of your own is killed with no diagnostic, record it as **environment
+  OOM/TIMEOUT, not a test failure**; wait for load to drop and rerun that single target with
+  `CARGO_BUILD_JOBS=1`. Do not report the step as green or as a code failure.
+- When a PR reaches its stop condition, delete that worktree's NVMe `target/` and free scratch dirs.
+
 ## 6. Rules that keep the branch mergeable
 
 - Read-only upstream: an author account often has `pull` only. Push to the fork, never to `main`, and

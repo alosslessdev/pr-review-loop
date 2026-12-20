@@ -148,3 +148,26 @@ Do not fake it and do not block the PR on it. Instead:
 4. Record it in the loop log so the next agent does not burn an hour rediscovering it.
 
 A blocker you can name with evidence is honest; a partial run reported as "green" is not.
+
+## When the host runs out of memory (OOM)
+
+With >10 PR agents sharing one small machine (reference: 19 GB RAM, 12 cores, swap nearly full),
+rustc processes are killed after codegen with `error: could not compile <crate> (lib test)` /
+`process didn't exit successfully: rustc ... signal: 15` and **no `error[E...]`** line. That is an
+OOM kill, not a code failure. Rules:
+
+1. Before a build: `free -g`, `uptime`. If available RAM < 4 GB or load > 2×nproc, hold the build
+   (edit files, warm small checks, or wait) — a SIGKILL after 10 minutes is worse than waiting.
+2. Use a host-wide build semaphore: `flock /tmp/omp-build-{1,2,3}.lock -c "<cargo cmd>"` (the host
+   `cargo-pool.sh` pattern), so concurrent agents do not all compile at once. One build at a time per
+   agent.
+3. `CARGO_BUILD_JOBS=1..2` when memory is tight (never `-j nproc`). Avoid workspace-wide
+   `cargo test`/`cargo clippy --all-targets` under memory pressure: run per-crate, per-test-target
+   (`cargo test -p <crate> --lib`, `--test <name>`, `cargo check -p <crate> --all-targets`).
+4. Keep `CARGO_TARGET_DIR` on the NVMe disk, do **not** switch `CARGO_HOME` (cold rebuild of every
+   dependency is the biggest memory/disk spike). Set `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0`.
+5. Long builds: start them detached with a log file, check the log, and look for leftover rustc
+   before retrying — never run two builds of the same target.
+6. When a rustc dies with no `error[E...]`: record `OOM/environment, unmeasured`, retry that single
+   test target later with `jobs=1`; do not mark the step green, do not treat it as a code failure.
+7. Delete a worktree's `target/` when its PR is done and free scratch dirs on the NVMe.
