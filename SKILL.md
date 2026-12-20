@@ -386,6 +386,19 @@ issue **remains**, **still reproduces**, **is still not fixed**, or similar is a
 if the thread is marked resolved or every count is zero — answer it with a fixing commit or
 evidence-backed refutation and do not call the PR clean while it stands.
 
+**Failed pre-merge checks are work too.** Every CodeRabbit review body can carry a pre-merge checks
+section — markdown `**Failed pre-merge checks (N)**` followed by bullets (`Linked Issues check`,
+`Out of Scope Changes check`, `Title check`, `Description check`, ...) or the HTML `Pre-merge checks`
+summary with nested `alt="Failed"` check summaries. They have no thread and are absent from the
+actionable/outside-diff/additional counts. For each failed check on the latest on-head review:
+read its detail block, fix what it asks (link/reference the issue in the PR body or an allowed
+comment, edit the title/description, move out-of-scope commits to a separate PR or justify them in
+the body), reply on the PR naming what changed, then re-run CodeRabbit (`full review`) and confirm
+the check now passes. If the bot cannot verify (e.g. it will not accept the linked-issue comment),
+reply with the explicit link/evidence and record that CodeRabbit limitation in the ledger — a failed
+pre-merge check is never left unaddressed. `pr-backlog-audit`'s `audit_cr_open.py` reports failed
+checks as `pre_merge`.
+
 Audit all open PRs with `pr-backlog-audit`'s `scripts/audit_cr_open.py --repos OWNER/A,OWNER/B`
 (architecture rows, disputed replies, unresolved threads, outside-diff/additional/out-of-scope
 sections). Every PR it flags needs its loop restarted — one subagent per PR — until each listed item
