@@ -344,6 +344,20 @@ next review (it re-reviews on push); a new head without an AutoCraft pass is a w
 Do not mark a PR clean while any AutoCraft blocking or non-blocking item is unanswered on the final
 head.
 
+**AutoCraft timing and when the loop may close.** AutoCraft re-reviews on push and can take **up to
+about 60 minutes** after the last push to post its review. After pushing the final head, wait for
+AutoCraft (poll every ~5 minutes, e.g. a detached `wait`/loop checking `issues/N/comments` and
+`pulls/N/reviews` for an `autocraft` entry created after the push timestamp). If AutoCraft posts a
+review, every blocking problem, other finding and `Needs answer` item is work: fix or refute with
+evidence, reply, push, and wait again. The loop may be closed only when, on the final head:
+- AutoCraft either posted a review with nothing left to address **or** has not posted within 60
+  minutes of the last push; **and**
+- CodeRabbit is `final` with 0 actionable / 0 outside-diff / 0 additional / 0 unresolved threads and
+  no open architecture/disputed item; **and**
+- CI is green, or absent only because the fork PR conflicts (with local gate exit codes reported);
+  **and**
+- no other bot or human reviewer finding remains unanswered.
+
 **New CodeRabbit message rounds are additive.** Beyond inline threads and the
 outside-diff/additional body sections, CodeRabbit now posts:
 - issue comments titled `Review comments that did not fit the review summary for <sha> (part k/n)`
