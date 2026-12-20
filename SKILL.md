@@ -327,6 +327,23 @@ as part of the work list for the head:
 - Iterate: if its re-review raises new findings, fix/refute them, push, and repeat until the bot has
   no open findings on the final head.
 
+**AutoCraft Bot (`autocraft-bot[bot]`) is a second reviewer on many PRs and its findings are mandatory
+work on every PR.** It posts two shapes that are easy to miss because they are issue comments, not
+review threads:
+- `_AI-generated review (...). Not a maintainer decision._` with either `Blocking problems found:`
+  or `Nothing found that blocks the merge. Other findings:` plus a numbered list / `Parts:` block;
+- `_Automated message. Not a maintainer decision._` — `Needs answer.` / `Please merge main into your
+  branch ...` (fork conflicts AutoCraft cannot push; see §2c/merge-main rule).
+On every PR and every loop round, enumerate **all** AutoCraft comments and reviews
+(`gh api repos/O/R/issues/N/comments --paginate --jq '.[]|select((.user.login|ascii_downcase)|test("autocraft"))|[.created_at,.body]|@tsv'`
+and `/pulls/N/reviews`). Every blocking problem, other finding, and `Needs answer` item is a work
+item: fix with a regression test or refute with `file:line` evidence, reply where AutoCraft reads
+(its `Needs answer` messages are answered by replying to the comment), respond `@autocraft-bot` with
+the fixing commit/evidence, and close each by name in the PR ledger. After pushing, re-check for its
+next review (it re-reviews on push); a new head without an AutoCraft pass is a wait, not clean.
+Do not mark a PR clean while any AutoCraft blocking or non-blocking item is unanswered on the final
+head.
+
 **New CodeRabbit message rounds are additive.** Beyond inline threads and the
 outside-diff/additional body sections, CodeRabbit now posts:
 - issue comments titled `Review comments that did not fit the review summary for <sha> (part k/n)`
