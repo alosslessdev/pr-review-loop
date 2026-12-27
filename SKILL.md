@@ -358,6 +358,15 @@ evidence, reply, push, and wait again. The loop may be closed only when, on the 
   **and**
 - no other bot or human reviewer finding remains unanswered.
 
+**AutoCraft can push commits itself — a bot push stops the loop.** AutoCraft also makes its own
+fixes: it may push an auto-fix commit (or several) directly to the PR branch, which shows in
+`git log --format='%h %an %s'` as an author like `autocraft-bot[bot]`. A bot-pushed head is not yours
+and is the one time the loop **stops instead of continuing**: do not chase it, rebase it, revert it,
+re-gate it or re-run the round on it. When a fetch/pull shows AutoCraft's own commit on the branch,
+record its author and head SHA in the hand-off log and the PR ledger, stop the loop for that PR and
+report that it was stopped because AutoCraft pushed. Resume only if the operator asks, starting from
+the bot's head (fast-forward, never force-push).
+
 **New CodeRabbit message rounds are additive.** Beyond inline threads and the
 outside-diff/additional body sections, CodeRabbit now posts:
 - issue comments titled `Review comments that did not fit the review summary for <sha> (part k/n)`
