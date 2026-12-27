@@ -368,11 +368,12 @@ fast-forward again and replay your commits on top (never force). The loop **cont
 head: read what AutoCraft changed (its commit messages name the parts it fixed), do not redo what it
 already fixed, and address the findings AutoCraft has not addressed — open CodeRabbit threads,
 architecture rows, body-only items, CI failures, human reviews. Record the bot commits (author, SHA,
-parts) in the hand-off log and the PR ledger. **Wait about an hour after an AutoCraft push before
-continuing on your own**: AutoCraft often pushes several fix commits in a row and may overwrite or
-finish the same work; watch the branch (poll `git ls-remote` / the PR head every ~5 minutes) for
-that hour, and only then fast-forward and take over the remaining findings. A new AutoCraft push
-during the wait restarts the hour.
+parts) in the hand-off log and the PR ledger. **Continue immediately on what AutoCraft has not
+grabbed or not addressed**: do not idle waiting for AutoCraft — pick up the findings and files it
+has not touched (or listed as open in its reviews), finish the work on its head, and push on top
+(fast-forward, replay your commits if AutoCraft pushes again mid-flight, never force or rewrite its
+commits). Re-read the bot's latest review/commit messages before editing so you do not redo what it
+already fixed.
 
 **New CodeRabbit message rounds are additive.** Beyond inline threads and the
 outside-diff/additional body sections, CodeRabbit now posts:
