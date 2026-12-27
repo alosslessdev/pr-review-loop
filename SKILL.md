@@ -375,6 +375,16 @@ has not touched (or listed as open in its reviews), finish the work on its head,
 commits). Re-read the bot's latest review/commit messages before editing so you do not redo what it
 already fixed.
 
+**Close every CodeRabbit finding nobody has addressed, and resolve every conversation.** At every
+round — and especially after an AutoCraft push — enumerate all CodeRabbit findings (inline threads,
+architecture rows, body-only items) and check each against the current head: if neither we nor
+AutoCraft has addressed it, fix it with a regression test or refute it with `file:line` evidence; if
+AutoCraft's commit already fixed it, reply in the thread naming that commit and what it changed.
+Then **resolve all conversations**: call `resolveReviewThread` for every unresolved thread on the
+PR (dedupe by thread id) and verify unresolved = 0 before reporting. A finding with no thread
+(architecture row, outside-diff, additional) is closed by name in the PR ledger comment. Never
+leave an open conversation behind.
+
 **New CodeRabbit message rounds are additive.** Beyond inline threads and the
 outside-diff/additional body sections, CodeRabbit now posts:
 - issue comments titled `Review comments that did not fit the review summary for <sha> (part k/n)`
