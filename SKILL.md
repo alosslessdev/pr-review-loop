@@ -219,6 +219,15 @@ to react). Each iteration:
    comments`, `Additional comments`, unverified findings). Reply in-thread with the fixing commit,
    then resolve the thread. A finding that is factually wrong gets an evidence-backed reply, then
    resolution.
+   **Never close a finding with an acknowledgment.** A reply like "acknowledged, not addressed in
+   `<sha>`, leaving this open" is not a resolution: the defect is still in the tree. Every finding
+   ends in one of exactly three states — **fixed** (with a regression test, reply naming the fixing
+   commit, thread resolved), **refuted** (a concrete `file:line` proof that the reported behaviour
+   cannot occur, reply with that proof, thread resolved), or **genuinely blocked** (an external
+   dependency that cannot be satisfied here — reply with the precise API/version evidence, keep that
+   one thread open, and report it as the blocker). A finding you can fix but have not fixed yet is
+   work for the next round: implement it, do not defer it in a reply. Deferred findings still count
+   against the stop condition, so a PR with acknowledged-but-unfixed findings is not clean.
 4. **Make CI pass — every iteration.** After every push, list the runs for that SHA
    (`gh run list --commit <sha> --limit 20`), wait for queued/in-progress ones, and for each failed
    job run `gh run view <id> --log-failed`. Reproduce the failing gate step locally (`fmt`, `clippy`,
