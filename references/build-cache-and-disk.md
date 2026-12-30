@@ -60,6 +60,21 @@ It locks `/tmp/omp-build3.lock` (fresh path each time a leak is discovered), wai
 non-blocking retry (default 1800 s), and exits 75 on timeout. Recreate the wrapper if missing:
 `fcntl.flock(f, LOCK_EX|LOCK_NB)` loop + `subprocess.call(args)` + `LOCK_UN`.
 
+## Some crates need a font checkout, and missing it invalidates the whole target dir
+
+`deckcraft-ui-egui` / `wordcraft-ui-egui` embed fonts at build time. Building them without the
+fonts checkout fails with `craft-fonts: not embedding any CJK face for the interface` and — worse —
+**invalidates the entire warm `CARGO_TARGET_DIR`**, so the next build rebuilds every dependency
+(~1 h instead of seconds). Always export:
+
+```bash
+CRAFT_FONTS_DIR=/mnt/vmroot/craft-fonts CRAFT_FONTS_REQUIRED=1
+```
+
+together with the target dir, and never mix a fonts-enabled build with a fonts-less one in the
+same target dir. UI tests that need a real font (Hangul glyphs, the `✓` mark, ribbon gallery
+layout) fail without it.
+
 ## Disk hygiene for a loop
 
 0. **Choose the physical volume first.** `lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS,ROTA` (or
