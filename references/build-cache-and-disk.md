@@ -60,6 +60,23 @@ It locks `/tmp/omp-build3.lock` (fresh path each time a leak is discovered), wai
 non-blocking retry (default 1800 s), and exits 75 on timeout. Recreate the wrapper if missing:
 `fcntl.flock(f, LOCK_EX|LOCK_NB)` loop + `subprocess.call(args)` + `LOCK_UN`.
 
+## An empty rustc diagnostic is a memory kill, not a code error
+
+On a memory-starved host `earlyoom` SIGTERMs the biggest `rustc` process when available memory
+drops below ~10 %. The symptom is a `cargo test --no-run` that ends with
+
+```
+error: process didn't exit successfully: `rustc --crate-name … --test …`
+```
+
+with **no `error[E….]` line and no JSON diagnostic** — rustc died before printing one. Treat that as
+an OOM, not a compile error: do not "fix" code that compiles under `cargo check --all-targets`, and
+do not record it as a red gate. Instead: run the step alone, drop `CARGO_INCREMENTAL` and
+`CARGO_PROFILE_TEST_DEBUG` (debug info is the biggest memory cost of a test build), or wrap the
+command in `systemd-run --user -p OOMScoreAdjust=-500 --wait --pipe env …` so the build is killed
+before the rest of the host. A step that fails with an empty diagnostic and passes on a retry is
+an environment failure and needs a note in the ledger, not a fix.
+
 ## Some crates need a font checkout, and missing it invalidates the whole target dir
 
 `deckcraft-ui-egui` / `wordcraft-ui-egui` embed fonts at build time. Building them without the
