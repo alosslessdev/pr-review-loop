@@ -501,6 +501,12 @@ They are not approvals and not CodeRabbit; treat them as tasks:
 - A subagent has a **soft request budget** (~200 requests) and is force-stopped when it is exceeded.
   That is a hand-off trigger, not a finish line: never end with `review_state: in_progress`,
   `pending`, `none`, or `paused`. Respawn, or hand the wait to `scripts/wait_verdict.py`.
+- **Running out of budget is a normal, recoverable state — say so and get respawned.** When an
+  agent hits the cap it must end its turn with a hand-off that names the head it left on, the
+  unresolved count, the failing commands and the exact next step, so the orchestrator can
+  **respawn it on the same worktree** and continue instead of restarting the PR. The orchestrator
+  respawns immediately: it reads the hand-off, checks `git status` in the worktree, and resumes
+  from the recorded head. A budget stop is never a reason to abandon a PR or to call it clean.
 - **Do not poll inside an agent.** Polling burns the budget you need for fixes. Run
   `scripts/wait_verdict.py --repo OWNER/NAME --pr N` outside the agent (default **20,000 iterations**,
   300 s apart) and wake an agent only when the verdict lands or a check fails. The iteration cap is
