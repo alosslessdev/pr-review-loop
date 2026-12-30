@@ -47,6 +47,19 @@ if it is another user session, **do not kill it**. Switch the batch to a fresh l
 (`/tmp/omp-cargo-2.lock`), broadcast the new path to every worker, and cancel commands still blocked
 on the old one.
 
+**Never hold the lock with a shell `flock` binary call**: the persistent agent shell inherits the
+lock FD, so when the tool timeout kills the command the FD stays open and the lock is leaked forever
+(observed twice). Use the small python wrapper `/tmp/omp-lock.py` instead — it opens the lock in its
+own process and the kernel releases it when that process dies:
+
+```bash
+python3 /tmp/omp-lock.py 1800 env CARGO_TARGET_DIR=/path CARGO_BUILD_JOBS=1 cargo test ...
+```
+
+It locks `/tmp/omp-build3.lock` (fresh path each time a leak is discovered), waits with a bounded
+non-blocking retry (default 1800 s), and exits 75 on timeout. Recreate the wrapper if missing:
+`fcntl.flock(f, LOCK_EX|LOCK_NB)` loop + `subprocess.call(args)` + `LOCK_UN`.
+
 ## Disk hygiene for a loop
 
 0. **Choose the physical volume first.** `lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS,ROTA` (or
