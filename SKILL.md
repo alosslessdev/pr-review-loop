@@ -50,10 +50,13 @@ Expect up to **~200 hours** for a full loop when several PRs share one CodeRabbi
 split-finding format keeps adding follow-up rounds. The gate alone can take an hour on a large workspace;
 CodeRabbit's full review waits on its hourly quota and queue (~1 h, predictable and waited for);
 AutoCraft's review lands within ~1 h of the last push (also waited for). **Human reviews are different:
-their timing is random and can take days — do not wait for a human reviewer at all.** A human review
-you can see now is a work item like any other finding; a human review that has not arrived is not a
-pending state and never keeps a loop open. The loop ends at the machine-checked clean state
-(CodeRabbit `final` on the head, 0 unresolved, CI green). Do not compress this by declaring clean early: a
+their timing is random and can take days — human reviews are NOT a stop condition and are never
+waited for.** They are addressed only when (a) they happen to arrive while the loop is waiting for
+something else (a CI run, a CodeRabbit verdict), or (b) the user says "address everything" / asks for
+new reviews after the last push — then the audit sweep picks up every human review newer than the
+push. A human review that has not arrived is not a pending state and never keeps a loop open. The
+loop ends at the machine-checked clean state (CodeRabbit `final` on the head, 0 unresolved, CI
+green). Do not compress this by declaring clean early: a
 `pending`/`in_progress` verdict is a wait, and every fix round creates a new head that needs its own
 verdict. Use `wait_verdict.py` outside the agent, commit before long runs, and respawn the loop when
 the waiter wakes.
@@ -101,8 +104,9 @@ After every fix, push and watch the **new** SHA. A failure is never closed by re
      not unpause it;
    - all threads resolved, each reply naming its fixing commit;
    - **nitpick comments are ignored** — they never block, never need a reply, and are not counted.
-   Plus every human review/comment that exists **now** answered. A human review you have not seen yet
-   is not a pending state: their timing is random, so the loop never waits for a human reviewer.
+   Human reviews are **not** part of the stop condition: they are random-timed and never waited for.
+   Address one only if it arrived while you were waiting for something else, or when the user asks
+   for all new reviews after the last push addressed.
 
 **A `pending`, `in_progress`, `none`, or `paused` review state is never "done".** The waiter is
 `scripts/wait_verdict.py` (default **20,000 iterations**). Do not end a run, report clean, or hand off
@@ -248,14 +252,16 @@ to react). Each iteration:
    `test`, `keytips`, `parity`, …), fix the cause, push, and watch the new SHA. Never weaken a test or
    dismiss a failure as infrastructure without comparing the same step on the base branch. Do not
    advance while any run is pending; a PR with a red or still-running gate is not clean.
-5. Handle human reviews that exist **now**: implement each point, reply bullet-by-bullet, post
-   `@<reviewer> ready`. **Do not wait for a human reviewer** — their timing is random (days), unlike
-   CodeRabbit's hourly quota or AutoCraft's ~1 h window which are predictable and waited for. Close
-   the loop at the machine-checked clean state and leave the PR pushed; a human review that arrives
-   later is picked up by the next audit/sweep as a new work item. `scripts/wait_reviewer.py` exists
-   only for the case where the user explicitly asks to wait for a named human (then use its
-   `--hours`/`--interval`, default 24 h / 5 min, and a timeout is not approval). For the DAX slices
-   the reviewer is `FredApps`.
+5. Handle a human review **only** when it happens to arrive while the loop is waiting for something
+   else (CI run, CodeRabbit verdict), or when the user says "address everything" and there are new
+   reviews after our last push: implement each point, reply bullet-by-bullet, post `@<reviewer>
+   ready`. **Human reviews are not a stop condition and are never waited for** — their timing is
+   random (days), unlike CodeRabbit's hourly quota or AutoCraft's ~1 h window which are predictable
+   and waited for. Close the loop at the machine-checked clean state and leave the PR pushed; a human
+   review that arrives later is picked up only by the user's "address everything" sweep.
+   `scripts/wait_reviewer.py` remains opt-in for the case where the user explicitly asks to wait for
+   a named human (then use its `--hours`/`--interval`, default 24 h / 5 min, and a timeout is not
+   approval). For the DAX slices the reviewer is `FredApps`.
 6. CodeRabbit liveness, after **every** push — including a merge of `main`: a new head does not
    unpause the series. A paused series never restarts by itself; a plain `@coderabbitai review` is
    ignored while paused, and `wait_verdict.py` cannot settle it. Check `cr.review_state`; if
