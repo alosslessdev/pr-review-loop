@@ -394,6 +394,14 @@ PR (dedupe by thread id) and verify unresolved = 0 before reporting. A finding w
 (architecture row, outside-diff, additional) is closed by name in the PR ledger comment. Never
 leave an open conversation behind.
 
+**One page of threads is not the thread list.** A PR can carry several hundred review threads.
+A GraphQL query that reads a single page of `reviewThreads` returns at most 100 (or the page size
+you asked for), so the count you get is a *truncation*, not the total. Reading one page has repeatedly
+made a PR with 10, 18 or 40 open threads look like it had 0 or 3. Always enumerate with pagination
+(`--paginate` on `gh api`, or a helper that loops `hasNextPage`/`endCursor`) and compare the thread
+ids you collected against the full set. Only report "unresolved = 0" from a paginated read; a
+one-page read that reports 0 is evidence of nothing.
+
 **New CodeRabbit message rounds are additive.** Beyond inline threads and the
 outside-diff/additional body sections, CodeRabbit now posts:
 - issue comments titled `Review comments that did not fit the review summary for <sha> (part k/n)`
