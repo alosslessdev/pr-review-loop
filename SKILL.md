@@ -113,6 +113,15 @@ see the note on mergeable below. Everything below elaborates those two points:
   `success` and a title like `Finished` / `Review completed`. `skipped`, `neutral`,
   `"Review rate limited"`, `"Review paused"` do **not** count; a paused series means nobody will ever
   review that head until `@coderabbitai resume` is posted.
+- **A green CodeRabbit check-run is not a verdict on this head.** `gh pr checks` showing CodeRabbit
+  `pass` only means some check run completed; the review that matters is the CodeRabbit review whose
+  `commit_id` equals the **current head**. A `@coderabbitai full review` request (or the automatic
+  review after a push) lands minutes later on that same head: if you call the PR done the moment the
+  check turns green, the review arrives afterwards and opens a new wave (head `6d355ecd2` on
+  gridcraft#3411 was declared clean on a green check, then the 05:57Z review on that same head raised
+  18 threads). Before reporting done, read `scripts/prstate.py` and require `on_head: true` and
+  `review_state: final` with 0 unresolved. If a review was requested on the head and no review with
+  `commit_id == head` exists yet, it is a WAIT state — wait for it, never call it clean.
 - CI green on that head (no failed, no pending). A fork PR whose workflows sit in `action_required`
   is *not* a failure — record the local gate as evidence instead.
 - **Conflicts are not normally chased.** The default is to leave a dirty branch alone; it will go
