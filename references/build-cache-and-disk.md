@@ -216,3 +216,39 @@ OOM kill, not a code failure. Rules:
 6. When a rustc dies with no `error[E...]`: record `OOM/environment, unmeasured`, retry that single
    test target later with `jobs=1`; do not mark the step green, do not treat it as a code failure.
 7. Delete a worktree's `target/` when its PR is done and free scratch dirs on the NVMe.
+
+## Provider fallback when a plan's quota is exhausted
+
+Provider quotas are independent and expire on their own schedule. When one provider's plan is
+exhausted (for example an "insufficient_quota" 429 with a far-future reset timestamp), the
+fallback chain must not keep routing requests into it first: every request then pays a failed
+call before reaching a provider that still works.
+
+Keep the exhausted provider in the chain, but place a healthy provider ahead of it, and keep the
+primary first:
+
+```yaml
+retry:
+  waitForUsageReset: true
+  usageAwareFallback: true
+  fallbackOn: usage-limit
+  fallbackChains:
+    default:
+      - <primary>            # e.g. minimax-code/MiniMax-M3.1-Flash:high
+      - <healthy fallback>   # e.g. opencode-go/deepseek-v4.1-flash
+      - <exhausted provider> # e.g. alibaba-token-plan/deepseek-v4.1-flash-1214:high
+```
+
+The chain is re-evaluated **per turn**, not stickily: each turn starts on the primary again and
+only drops to the next provider when that request fails. So a provider that recovers mid-session
+is picked up on the next turn without respawning anything.
+
+Check the live limits the harness reports before reordering:
+
+```bash
+grep -ohE '"provider":"[^"]+","limits":[0-9]+' ~/.omp/logs/omp.*.log | tail -20
+```
+
+A `limits` count is concurrency for that provider; a `usage limit`/`insufficient_quota` error is a
+plan quota. They need different fixes — lower concurrency for the first, reorder the chain for
+the second.
