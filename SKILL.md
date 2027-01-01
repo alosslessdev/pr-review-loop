@@ -229,6 +229,14 @@ Iterate with a fixed interval (5 minutes is right: long enough for CI and CodeRa
 to react). Each iteration:
 
 1. Refresh state (see `scripts/prstate.py`).
+1b. **After any push that addressed findings, run the loop again on that PR — even if it now shows
+   0 unresolved / no CodeRabbit findings yet.** Addressing the comments creates a new head, and
+   CodeRabbit reviews the new head: new findings will land afterwards. A PR with no CodeRabbit
+   findings on the new head is not finished until a review on that head is settled `final` with 0
+   unresolved (request one spaced `@coderabbitai full review`, wait for the verdict with
+   `wait_verdict.py`, triage any new threads the same way). The sweep that finds "clean" PRs must
+   include those whose last push has no verdict-on-head yet, because the next review wave opens
+   work there.
 2. Conflicts, only when they block you: `git fetch origin main && git merge origin/main`, resolve
    preserving both intents, fix merge fallout, run the gate, push. After the push run step 6 before
    any wait: a merge head often arrives with the review series paused. Do not chase a dirty branch that
