@@ -550,6 +550,16 @@ They are not approvals and not CodeRabbit; treat them as tasks:
   `scripts/wait_verdict.py --repo OWNER/NAME --pr N` outside the agent (default **20,000 iterations**,
   300 s apart) and wake an agent only when the verdict lands or a check fails. The iteration cap is
   a runaway stop, not a target.
+- **A verdict older than your review request is stale and must never settle the wait.** After a fix
+  push you post `@coderabbitai full review`; CodeRabbit creates the new check-run a few seconds
+  later, but the *old* run for the same head stays `completed/success`. A poll landing in that
+  window reads the stale success, reports `final`, and closes the loop — then the new review lands
+  with new findings and the PR looks "done, then started again". Pass the request timestamp so the
+  waiter ignores any verdict that predates it:
+  `python3 scripts/wait_verdict.py --repo OWNER/NAME --pr N --since 2026-01-01T12:29:47Z`
+  (`--since` marks the moment of the request; `prstate.py` then reports `verdict_after: false`
+  while the only visible verdict is older). Same rule for `prstate.py`: set
+  `OMP_CR_REVIEW_SINCE=<ISO timestamp>` in the environment.
 - The review-slot claim is **per organisation**: the gridcraft slot and the deckcraft slot are
   independent. Announce claims per repo; yield to the oldest un-reviewed head in that repo only.
 - A model that rejects forced tool calls (`400 only "auto" is supported for tool_choice`) cannot run
