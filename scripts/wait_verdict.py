@@ -42,6 +42,7 @@ def summarize(st):
         "state": st["cr"]["review_state"],
         "paused": st["cr"]["paused"],
         "on_head": st["cr"]["on_head"],
+        "verdict_after": st["cr"].get("verdict_after"),
         "actionable": st["cr"]["actionable"],
         "outside": st["cr"]["outside_diff"],
         "additional": st["cr"]["additional"],
@@ -55,6 +56,12 @@ def summarize(st):
 def settled(s, until):
     """True when this PR no longer needs waiting."""
     if until == "final":
+        # A verdict that predates our review request is stale: CodeRabbit's check-run for a
+        # head stays green from an earlier review, so a poll right after we ask for a new
+        # one would see the old success and close the loop early. `verdict_after` is False
+        # when the only verdict we can see is older than the request.
+        if s.get("verdict_after") is False:
+            return False
         return s["state"] == "final"
     # until == "clean": the loop's stop condition for review state.
     return (s["state"] == "final" and s["actionable"] == 0 and s["outside"] == 0
@@ -90,7 +97,12 @@ def main(argv=None):
     ap.add_argument("--once", action="store_true", help="one snapshot, then exit")
     ap.add_argument("--resume", action="store_true",
                     help="post '@coderabbitai resume' when a series is paused")
+    ap.add_argument("--since", help="ISO-8601 timestamp of the review request; a verdict "
+                                     "older than this is stale and never settles the wait")
     a = ap.parse_args(argv)
+    if a.since:
+        # prstate compares the CodeRabbit verdict timestamps against this marker.
+        os.environ["OMP_CR_REVIEW_SINCE"] = a.since
 
     targets = []
     if a.repos:

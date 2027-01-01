@@ -21,6 +21,7 @@ Usage:
 Repo resolution: --repo, else $PR_REPO, else the repository of the current directory.
 Requires `gh` authenticated for the host you are targeting.
 """
+import datetime
 import json
 import os
 import re
@@ -187,6 +188,36 @@ def gather(repo, pr, me=None):
     cr_failed = [c for c in cr_runs
                  if c.get("conclusion") in ("failure", "timed_out", "cancelled")]
     in_progress = any(c.get("status") != "completed" for c in cr_runs)
+    # A CodeRabbit check-run stays "completed/success" from an EARLIER review of the same
+    # head. After a fix push we ask for a new review; the bot creates a NEW run a few
+    # seconds later. A poll that lands in that window still sees the stale success and
+    # would report "final" — the loop then closes and the next review opens new work.
+    # Require the verdict to be newer than the request: compare the run/review timestamps
+    # against OMP_CR_REVIEW_SINCE (set by the caller when it asks for a review).
+    since = (os.environ.get("OMP_CR_REVIEW_SINCE") or "").strip()
+    verdict_after = None
+    if since:
+        try:
+            since_ts = datetime.datetime.fromisoformat(since.replace("Z", "+00:00"))
+        except ValueError:
+            since_ts = None
+        if since_ts is not None:
+            ts = since_ts.timestamp()
+            run_ts = max([(c.get("completed_at") or c.get("started_at") or "") for c in cr_runs] or [""])
+            review_ts = max([(r.get("submittedAt") or "") for r in reviews] or [""])
+            candidates = []
+            for raw in (run_ts, review_ts):
+                if not raw:
+                    continue
+                try:
+                    candidates.append(datetime.datetime.fromisoformat(
+                        raw.replace("Z", "+00:00")).timestamp())
+                except ValueError:
+                    pass
+            verdict_after = bool(candidates) and max(candidates) > ts
+            if candidates and not verdict_after:
+                # The only verdict we can see predates the request: it is stale.
+                cr_final = False
     review_state = ("final" if cr_final else
                     "in_progress" if in_progress else
                     "paused" if (run_paused or comment_paused) else "none")
@@ -310,6 +341,7 @@ def gather(repo, pr, me=None):
             "paused": review_state == "paused",
             "on_head": bool(on_head) or cr_final,
             "run_final": cr_final,
+            "verdict_after": verdict_after,
             "newest_review_at": (newest or {}).get("submittedAt"),
             "actionable": actionable, "outside_diff": outside,
             "nitpicks": nitpicks, "additional": additional,
