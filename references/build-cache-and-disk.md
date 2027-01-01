@@ -60,6 +60,16 @@ It locks `/tmp/omp-build3.lock` (fresh path each time a leak is discovered), wai
 non-blocking retry (default 1800 s), and exits 75 on timeout. Recreate the wrapper if missing:
 `fcntl.flock(f, LOCK_EX|LOCK_NB)` loop + `subprocess.call(args)` + `LOCK_UN`.
 
+**One global lock serialises every PR into a queue.** Observed: 8 PR agents on one lock with 20–36 min
+queue waits while host load sat at 1.7 and 8 GB RAM was free. When the host has headroom (load < 3,
+> 4 GB available), give each repository its own lane instead of one global file and broadcast it:
+
+- `OMP_BUILD_LOCK=/tmp/omp-lane-gridcraft.lock` for gridcraft work
+- `OMP_BUILD_LOCK=/tmp/omp-lane-deckcraft.lock` for deckcraft work
+
+Keep `CARGO_BUILD_JOBS=1` per lane (2 lanes = 2 concurrent builds is memory-safe). When RAM drops
+below ~3 GB, fall back to the single lane and tell the agents.
+
 ## An empty rustc diagnostic is a memory kill, not a code error
 
 On a memory-starved host `earlyoom` SIGTERMs the biggest `rustc` process when available memory
