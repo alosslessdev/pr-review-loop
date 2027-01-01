@@ -236,7 +236,6 @@ retry:
     default:
       - <primary>            # e.g. minimax-code/MiniMax-M3.1-Flash:high
       - <healthy fallback>   # e.g. opencode-go/deepseek-v4.1-flash
-      - <exhausted provider> # e.g. alibaba-token-plan/deepseek-v4.1-flash-1214:high
 ```
 
 The chain is re-evaluated **per turn**, not stickily: each turn starts on the primary again and
