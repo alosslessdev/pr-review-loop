@@ -566,14 +566,14 @@ They are not approvals and not CodeRabbit; treat them as tasks:
   these agents — the harness forces tool choice. Switch the subagent model rather than retrying.
 - **The model fallback chain is re-evaluated on every turn, and it is not sticky.** Each turn
   starts again on the primary model (MiniMax M3.1 Flash here); only if that request fails does the
-  walk drop to the next configured fallback (opencode-go **beam contributor**). So a subagent
+  walk drop to the next configured fallback (**freeflow/deepseek-v4.1-flash-free**). So a subagent
   may run a turn on a fallback model and the next turn on the primary — that is expected, not a
   bug, and not a reason to respawn or to switch models by hand. Keep the primary model on every
   agent definition and let the chain do the work; only change an agent's model when its provider
   rejects the harness (forged tool choice) or when the model itself cannot do the task.
   (The Alibaba Token Plan is no longer used — its monthly quota is gone and it was removed from
-  every fallback chain. The opencode-go **deepseek** plan is also exhausted and is no longer in
-  any chain: the only fallback is `opencode-go/beam-contributor`.)
+  every fallback chain. The opencode-go **deepseek** plan is exhausted too and is no longer in
+  any chain. The only fallback is `freeflow/deepseek-v4.1-flash-free`.)
 
 ## 4. Coordinate, do not duplicate
 
